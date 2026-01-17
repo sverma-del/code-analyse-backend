@@ -9,6 +9,7 @@ from services import project_service
 from fastapi import BackgroundTasks
 from services import analysis_service
 from services.analysis_service import preprocess_project, chunk_code, generate_embeddings_for_project
+from services.orchestrator import run_sde_analysis  # ADD THIS IMPORT AT TOP OF FILE
 
 
 router = APIRouter()
@@ -65,28 +66,40 @@ async def search_code(
 
 async def run_full_analysis(project: Project):
     try:
-        # Update status to Preprocessing
+        # Step 1: Update status to Preprocessing
         project.status = ProjectStatus.PREPROCESSING
         await project.save()
         
-        # Step 1: Unzip and scan (Milestone 2.1)
+        # Step 2: Unzip and scan files
         await preprocess_project(project)
         
-        # Step 2: Break into logical chunks (Milestone 2.2)
+        # Step 3: Break code into chunks
         await chunk_code(project.id)
         
-        # Step 3: Generate vectors (Milestone 2.3)
+        # Step 4: Generate embeddings
         await generate_embeddings_for_project(project.id)
         
-        # Success!
-        project.status = ProjectStatus.READY_FOR_AGENTS
+        # ✅ NEW: Step 5: Run analysis agents
+        project.status = ProjectStatus.PROCESSING
         await project.save()
         
+        # Run SDE analysis if user selected SDE persona
+        if 'SDE' in project.personas:
+            print(f"\n📊 Running SDE Analysis for project {project.id}")
+            analysis_results = await run_sde_analysis(project)
+            print(f"📊 SDE Analysis Results: {analysis_results}")
+        
+        # Mark as completed
+        project.status = ProjectStatus.COMPLETED
+        await project.save()
+        
+        print(f"✅ Project {project.id} analysis completed successfully")
+        
     except Exception as e:
-        print(f"CRITICAL ERROR during analysis: {e}")
-        # print traceback for debugging
+        print(f"❌ CRITICAL ERROR during analysis: {e}")
         import traceback
         traceback.print_exc()
+        
         project.status = ProjectStatus.FAILED
         project.error_message = str(e)
         await project.save()

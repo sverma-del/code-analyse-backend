@@ -63,6 +63,17 @@ class FileMetadata(models.Model):
     is_entry_point = fields.BooleanField(default=False)
     content_summary = fields.TextField(null=True) # AI generated brief
 
+    # ✅ ADD THESE NEW FIELDS BELOW:
+    imports = fields.JSONField(null=True)  # List of import statements
+    exports = fields.JSONField(null=True)  # List of exported classes/functions
+    contains_api_routes = fields.BooleanField(default=False)
+    contains_db_models = fields.BooleanField(default=False)
+    contains_auth = fields.BooleanField(default=False)
+    complexity_score = fields.IntField(null=True)  # Cyclomatic complexity
+    
+    class Meta:
+        table = "filemetadata"
+
 class CodeChunk(models.Model):
     id = fields.IntField(pk=True)
     project = fields.ForeignKeyField("models.Project", related_name="chunks")

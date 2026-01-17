@@ -6,6 +6,8 @@ from tortoise import Tortoise
 from models.projects import Project, FileMetadata, ProjectStatus, CodeChunk
 from langchain_text_splitters import Language, RecursiveCharacterTextSplitter
 from dotenv import load_dotenv
+from .metadata_extractor import extract_metadata_by_extension
+
 
 load_dotenv(override=True)
 
@@ -129,7 +131,7 @@ def identify_chunk_type(text: str, extension: str):
 # --- Main Analysis Steps ---
 
 async def preprocess_project(project: Project):
-    extract_path = f"backend/storage/extracted/{project.id}"
+    extract_path = f"storage/extracted/{project.id}"
     os.makedirs(extract_path, exist_ok=True)
 
     if project.file_path and os.path.exists(project.file_path):
@@ -159,18 +161,28 @@ async def preprocess_project(project: Project):
             with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read().replace("\x00", "")
 
-            # Identify stack
+            # Identify stack (existing code)
             fw, eps = detect_framework_and_endpoints(content, ext)
             if fw: frameworks.append(fw)
             total_endpoints += len(eps)
+            
+            # ✅ NEW: Extract rich metadata
+            metadata = extract_metadata_by_extension(content, ext)
 
+            # ✅ UPDATED: Store file with enhanced metadata
             await FileMetadata.create(
                 project=project,
                 file_path=rel_path,
                 file_name=file,
                 extension=ext,
                 size=os.path.getsize(full_path),
-                is_entry_point=(file in ENTRY_POINTS or rel_path in ENTRY_POINTS)
+                is_entry_point=(file in ENTRY_POINTS or rel_path in ENTRY_POINTS),
+                imports=metadata["imports"],
+                exports=metadata["exports"],
+                contains_api_routes=metadata["contains_api_routes"],
+                contains_db_models=metadata["contains_db_models"],
+                contains_auth=metadata["contains_auth"],
+                complexity_score=metadata["complexity_score"]
             )
 
     project.detected_framework = max(set(frameworks), default="Generic") if frameworks else "Unknown"
