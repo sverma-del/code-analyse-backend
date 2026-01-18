@@ -18,6 +18,7 @@ TORTOISE_ORM = {
                 "models.users", 
                 "models.projects", 
                 "models.analysis", 
+                "models.progress",
                 "aerich.models"
             ],
             "default_connection": "default",

@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from tortoise.contrib.fastapi import register_tortoise
 from core.db import TORTOISE_ORM
-from api import analysis, auth, project
+from api import analysis, auth, config, progress, project
 
 app = FastAPI(title="HUE Agent System")
 
@@ -9,6 +9,8 @@ app = FastAPI(title="HUE Agent System")
 app.include_router(auth.router, prefix="/auth", tags=["Authentication"])
 app.include_router(project.router, prefix="/projects", tags=["Projects"])
 app.include_router(analysis.router, prefix="/analysis", tags=["Analysis"])  # ✅ ADD THIS LINE
+app.include_router(progress.router, prefix="/progress", tags=["Progress"])  # ✅ ADD
+app.include_router(config.router, prefix="/config", tags=["Configuration"])  
 
 # Register Tortoise ORM
 register_tortoise(

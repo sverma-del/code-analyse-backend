@@ -62,3 +62,20 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     if user is None:
         raise credentials_exception
     return user
+
+# Add this function to existing auth.py
+
+async def get_current_user_ws(token: str) -> User:
+    """
+    Verify user for WebSocket connections
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email: str = payload.get("sub")
+        if email is None:
+            return None
+        
+        user = await User.get_or_none(email=email)
+        return user
+    except:
+        return None
