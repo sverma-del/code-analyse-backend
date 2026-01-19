@@ -2,8 +2,17 @@ from fastapi import FastAPI
 from tortoise.contrib.fastapi import register_tortoise
 from core.db import TORTOISE_ORM
 from api import analysis, auth, config, progress, project
+from fastapi.middleware.cors import CORSMiddleware  # ✅ ADD THIS
 
 app = FastAPI(title="HUE Agent System")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # In production, replace with ["http://localhost:8501"]
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Include Routers
 app.include_router(auth.router, prefix="/auth", tags=["Authentication"])

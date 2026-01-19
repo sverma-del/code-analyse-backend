@@ -64,6 +64,7 @@ class ProgressManager:
         Broadcast to all connected WebSocket clients
         """
         # Remove disconnected clients
+        
         self.listeners = [client for client in self.listeners if not client.closed]
         
         # Send to all active clients

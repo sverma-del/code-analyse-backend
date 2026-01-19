@@ -70,39 +70,28 @@ async def run_full_analysis(project: Project):
     progress = get_progress_manager(project)
     
     try:
-        # Step 1: Preprocessing
+        # Phase 1: Preprocessing
         project.status = ProjectStatus.PREPROCESSING
         await project.save()
+        await preprocess_project(project) # Already has progress logic
         
-        await progress.milestone("Phase 1: Preprocessing")
-        await preprocess_project(project)
-        
-        # Step 2: Code Chunking
+        # Phase 2: Code Chunking
         await progress.milestone("Phase 2: Code Chunking")
-        await chunk_code(project.id)
+        await chunk_code(project.id, progress) # Pass progress
         
-        # Step 3: Generate Embeddings
+        # Phase 3: Generate Embeddings
         await progress.milestone("Phase 3: Generating Embeddings")
-        await generate_embeddings_for_project(project.id)
+        await generate_embeddings_for_project(project.id, progress) # Pass progress
         
-        # Step 4: Agent Analysis
+        # Phase 4: Agent Analysis (LangGraph)
         project.status = ProjectStatus.PROCESSING
         await project.save()
+        await progress.milestone("Phase 4: Agent Analysis")
+        await run_sde_analysis(project)
         
-        if 'SDE' in project.personas:
-            await progress.milestone("Phase 4: Agent Analysis")
-            await run_sde_analysis(project)
-        
-        # Complete
         project.status = ProjectStatus.COMPLETED
         await project.save()
-        
-        await progress.milestone(
-            "All phases complete",
-            {"status": "success"}
-        )
-        
-        print(f"✅ Project {project.id} completed successfully")
+        await progress.milestone("All phases complete", {"status": "success"})
         
     except Exception as e:
         project.status = ProjectStatus.FAILED

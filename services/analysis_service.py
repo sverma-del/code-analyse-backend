@@ -17,7 +17,7 @@ from typing import List
 from fastapi import HTTPException
 from tortoise import Tortoise
 
-from services.progress_manager import get_progress_manager
+from services.progress_manager import ProgressManager, ProgressManager, get_progress_manager
 from .metadata_extractor import extract_metadata_by_extension
 
 load_dotenv(override=True)
@@ -428,10 +428,13 @@ async def preprocess_project(project: Project):
         await progress.error(f"Preprocessing failed: {str(e)}")
         raise
 
-async def chunk_code(project_id: str):
+
+async def chunk_code(project_id: str, progress: ProgressManager):
     project = await Project.get(id=project_id)
     files = await FileMetadata.filter(project=project).all()
     extract_path = f"storage/extracted/{project.id}"
+    
+    progress.set_total_steps(len(files)) 
 
     for file_meta in files:
         full_path = os.path.join(extract_path, file_meta.file_path)
@@ -444,6 +447,7 @@ async def chunk_code(project_id: str):
         chunks = splitter.create_documents([code])
 
         for i, chunk in enumerate(chunks):
+            await progress.processing(f"Chunking: {file_meta.file_name}", increment=True)
             await CodeChunk.create(
                 project=project,
                 file_metadata=file_meta,
@@ -453,10 +457,12 @@ async def chunk_code(project_id: str):
                 end_line=(i + 1) * 10
             )
 
-async def generate_embeddings_for_project(project_id: str):
+async def generate_embeddings_for_project(project_id: str, progress: ProgressManager):
     chunks = await CodeChunk.filter(project_id=project_id).all()
     if not chunks: return
     batch_size = 50
+    progress.set_total_steps(len(chunks))
+
     for i in range(0, len(chunks), batch_size):
         batch = chunks[i : i + batch_size]
         texts = [c.content for c in batch]
@@ -465,6 +471,10 @@ async def generate_embeddings_for_project(project_id: str):
         except Exception as e:
             print(f"OpenAI Error: {e}")
             continue
+
+        await progress.processing(f"Embedded {min(i + batch_size, len(chunks))} chunks", increment=False)
+        # Manually increment by batch size
+        progress.current_step = min(i + batch_size, len(chunks))
 
         async with in_transaction("default") as conn:
             for j, chunk in enumerate(batch):

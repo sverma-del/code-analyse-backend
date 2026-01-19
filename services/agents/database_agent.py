@@ -19,8 +19,7 @@ async def analyze_database_schema(project: Project):
     
     # Get files that contain database models
     model_files = await FileMetadata.filter(
-        project=project,
-        contains_db_models=True
+        project=project
     ).all()
     
     if not model_files:
