@@ -530,7 +530,7 @@ async def get_project_files(
     files = await FileMetadata.filter(**filters).all()
     
     # Determine if file is likely a config file
-    config_extensions = ['.json', '.yaml', '.yml', '.toml', '.env', '.ini', '.config']
+    config_extensions = ['.json', '.yaml', '.yml', '.toml', '.env', '.ini', '.config', '.xml', '.gradle','.gemspec']
     config_names = [
         'package.json', 'requirements.txt', 'Gemfile', 'go.mod', 
         'composer.json', 'pom.xml', 'build.gradle', 'Cargo.toml'

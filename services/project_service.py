@@ -71,23 +71,73 @@ async def create_project_from_file(name: str, file: UploadFile, personas: list, 
     return project
 
 async def create_project_from_github(name: str, github_url: str, personas: list, user: User):
-    # 5. Malformed GitHub URLs (Regex check)
-    github_regex = r"^https://github\.com/[\w\-\.]+内/[\w\-\.]+(/)?$"
-    if not re.match(r"^https://github\.com/[\w\-\.]+/.+", github_url):
+    # 1. Validate GitHub URL format
+    # Matches https://github.com/owner/repo
+    github_url = github_url.rstrip("/")
+    match = re.match(r"https://github\.com/([\w\-\.]+)/([\w\-\.]+)", github_url)
+    if not match:
         raise HTTPException(status_code=400, detail="Invalid GitHub URL format.")
+    
+    owner, repo = match.groups()
+    # GitHub's "zipball" API redirects to the default branch (main/master)
+    download_url = f"https://api.github.com/repos/{owner}/{repo}/zipball"
 
-    # 6. Private repositories or non-existent repos
+    # 2. Download the repository content
     try:
-        # We perform a HEAD request to check visibility without downloading everything
-        response = requests.head(github_url, timeout=5)
+        # Use stream=True to check size before full download if needed
+        response = requests.get(download_url, stream=True, timeout=15)
+        
         if response.status_code == 404:
-            raise HTTPException(status_code=404, detail="GitHub repository not found or is private.")
+            raise HTTPException(status_code=404, detail="Repository not found or is private.")
         if response.status_code != 200:
-            raise HTTPException(status_code=400, detail="Could not access GitHub repository.")
-    except requests.RequestException:
-        raise HTTPException(status_code=400, detail="Failed to connect to GitHub.")
+            raise HTTPException(status_code=400, detail="Failed to download from GitHub.")
 
+        content = response.content # Downloads the ZIP into memory
+        
+        # 3. Size Validation
+        if len(content) > MAX_FILE_SIZE:
+            raise HTTPException(status_code=413, detail="Repository too large for analysis.")
+
+    except requests.RequestException as e:
+        raise HTTPException(status_code=400, detail=f"Failed to connect to GitHub: {str(e)}")
+
+    # 4. ZIP Validation (Same as create_project_from_file)
+    try:
+        zip_buffer = io.BytesIO(content)
+        if not zipfile.is_zipfile(zip_buffer):
+            raise HTTPException(status_code=400, detail="Downloaded content is not a valid ZIP.")
+        
+        with zipfile.ZipFile(zip_buffer) as z:
+            if z.testzip() is not None:
+                raise HTTPException(status_code=400, detail="Downloaded ZIP is corrupted.")
+            
+            file_list = z.namelist()
+            code_files = [f for f in file_list if is_code_file(f)]
+            
+            if not code_files:
+                raise HTTPException(
+                    status_code=400, 
+                    detail="No recognizable code found in the repository."
+                )
+
+    except zipfile.BadZipFile:
+        raise HTTPException(status_code=400, detail="Malformed ZIP received from GitHub.")
+
+    # 5. Database and Storage Logic
     project = await Project.create(
-        name=name, user=user, source_type=SourceType.GITHUB, github_url=github_url, personas=personas
+        name=name, 
+        user=user, 
+        source_type=SourceType.GITHUB, 
+        github_url=github_url, 
+        personas=personas
     )
+    
+    # Save the file as {project_id}.zip so the background agent finds it exactly like an upload
+    file_path = os.path.join(UPLOAD_DIR, f"{project.id}.zip")
+    with open(file_path, "wb") as f:
+        f.write(content)
+    
+    project.file_path = file_path
+    await project.save()
+    
     return project

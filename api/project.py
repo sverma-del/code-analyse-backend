@@ -52,18 +52,14 @@ async def list_projects(current_user: User = Depends(get_current_user)):
 @router.get("/{project_id}/search")
 async def search_code(
     project_id: str, 
-    query: str,  # FastAPI sees this is not in the path, so it looks in the query string automatically
+    query: str, 
     current_user: User = Depends(get_current_user)
 ):
-    # 1. Verify project ownership
     project = await Project.get_or_none(id=project_id, user=current_user)
     if not project:
-        # If the code reaches here and returns 404, the detail will be "Project not found"
         raise HTTPException(status_code=404, detail="Project not found")
-    
-    # if project.status != ProjectStatus.READY_FOR_AGENTS:
-    #     raise HTTPException(status_code=400, detail="Project analysis is not complete yet.")
 
+    # This now returns {"answer": "...", "files": [...]}
     results = await analysis_service.semantic_code_search(project_id, query)
     return results
 
